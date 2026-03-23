@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <title>josou.exe</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@300;400;500;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --green: #00ff9f;
+      --green-dim: #00cc7a;
+      --green-glow: rgba(0, 255, 159, 0.4);
+      --green-faint: rgba(0, 255, 159, 0.08);
+      --red: #ff2d55;
+      --cyan: #00e5ff;
+      --yellow: #ffe600;
+      --purple: #b44fff;
+      --bg: #080d0a;
+      --bg2: #0d1510;
+      --border: rgba(0, 255, 159, 0.18);
+      --text-dim: #4a6b5a;
+      --scanline: rgba(0,0,0,0.18);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--green);
+      font-family: 'Fira Code', 'Share Tech Mono', monospace;
+    }
+
+    /* ── MATRIX CANVAS ── */
+    #matrix {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      opacity: 0.18;
+      pointer-events: none;
+    }
+
+    /* ── CRT SCANLINES OVERLAY ── */
+    #crt-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        0deg,
+        var(--scanline) 0px,
+        var(--scanline) 1px,
+        transparent 1px,
+        transparent 4px
+      );
+      animation: flicker 8s infinite;
+    }
+    @keyframes flicker {
+      0%,100% { opacity: 1; }
+      92% { opacity: 1; }
+      93% { opacity: 0.7; }
+      94% { opacity: 1; }
+      96% { opacity: 0.85; }
+      97% { opacity: 1; }
+    }
+
+    /* ── VIGNETTE ── */
+    #vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.85) 100%);
+    }
+
+    /* ── TERMINAL WINDOW ── */
+    #terminal {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      padding: 0;
+    }
+
+    /* ── TITLE BAR ── */
+    #titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 20px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(0,10,5,0.9);
+      backdrop-filter: blur(6px);
+      user-select: none;
+      flex-shrink: 0;
+    }
+    .titlebar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dot {
+      width: 12px; height: 12px;
+      border-radius: 50%;
+    }
+    .dot-r { background: var(--red); box-shadow: 0 0 6px var(--red); }
+    .dot-y { background: var(--yellow); box-shadow: 0 0 6px var(--yellow); }
+    .dot-g { background: var(--green); box-shadow: 0 0 6px var(--green); }
+    .titlebar-title {
+      font-size: 13px;
+      letter-spacing: 3px;
+      color: var(--green-dim);
+      text-shadow: 0 0 8px var(--green-glow);
+      margin-left: 16px;
+    }
+    .titlebar-right {
+      font-size: 11px;
+      color: var(--text-dim);
+      letter-spacing: 1px;
+    }
+    .titlebar-right span {
+      color: var(--green);
+      animation: blink 1.2s step-end infinite;
+    }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    /* ── OUTPUT AREA ── */
+    #output {
+      flex: 1;
+      overflow-y: auto;
+      padding: 20px 24px 10px;
+      scroll-behavior: smooth;
+    }
+    #output::-webkit-scrollbar { width: 4px; }
+    #output::-webkit-scrollbar-track { background: transparent; }
+    #output::-webkit-scrollbar-thumb { background: var(--green-dim); border-radius: 2px; }
+
+    /* ── OUTPUT LINES ── */
+    .line {
+      font-size: 14px;
+      line-height: 1.7;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .line.cmd {
+      color: var(--cyan);
+      font-weight: 500;
+    }
+    .line.cmd::before {
+      content: '>> ';
+      color: var(--green);
+    }
+    .line.output { color: var(--green); }
+    .line.error   { color: var(--red); }
+    .line.info    { color: var(--text-dim); }
+    .line.accent  { color: var(--purple); }
+    .line.warn    { color: var(--yellow); }
+    .line.blank   { margin-bottom: 4px; }
+
+    /* glow on output text */
+    .line.output, .line.cmd {
+      text-shadow: 0 0 6px var(--green-glow);
+    }
+
+    /* ascii art */
+    .ascii {
+      font-size: 11px;
+      line-height: 1.4;
+      color: var(--green);
+      text-shadow: 0 0 10px var(--green-glow);
+      white-space: pre;
+      display: block;
+      margin: 4px 0;
+    }
+
+    /* highlight spans */
+    .hi-g { color: var(--green); font-weight: 700; }
+    .hi-c { color: var(--cyan); }
+    .hi-r { color: var(--red); }
+    .hi-y { color: var(--yellow); }
+    .hi-p { color: var(--purple); }
+
+    /* progress bar */
+    .progress-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+    .progress-bar {
+      display: inline-block;
+      width: 180px;
+      height: 10px;
+      border: 1px solid var(--green-dim);
+      background: rgba(0,255,159,0.05);
+      position: relative;
+      vertical-align: middle;
+    }
+    .progress-fill {
+      position: absolute;
+      top: 0; left: 0; height: 100%;
+      background: linear-gradient(90deg, var(--green-dim), var(--green));
+      box-shadow: 0 0 8px var(--green-glow);
+      transition: width 0.3s ease;
+    }
+
+    /* ── INPUT LINE ── */
+    #input-area {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 24px 16px;
+      border-top: 1px solid var(--border);
+      background: rgba(0,10,5,0.85);
+      backdrop-filter: blur(4px);
+      flex-shrink: 0;
+    }
+    .prompt-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      font-size: 13px;
+    }
+    .prompt-badge .user { color: var(--cyan); }
+    .prompt-badge .at   { color: var(--text-dim); }
+    .prompt-badge .host { color: var(--green); }
+    .prompt-badge .path { color: var(--purple); }
+    .prompt-badge .sym  { color: var(--green); margin-left: 2px; }
+
+    #input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--green);
+      font-family: inherit;
+      font-size: 14px;
+      caret-color: var(--green);
+      text-shadow: 0 0 6px var(--green-glow);
+    }
+    #input::placeholder { color: var(--text-dim); }
+
+    /* ── BOOT ANIMATION ── */
+    @keyframes typeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .line { animation: typeIn 0.15s ease both; }
+
+    /* ── GLITCH TEXT ── */
+    @keyframes glitch1 {
+      0%,100% { clip-path: inset(0 0 95% 0); transform: translate(-3px,0); }
+      50%      { clip-path: inset(30% 0 50% 0); transform: translate(3px,0); }
+    }
+    @keyframes glitch2 {
+      0%,100% { clip-path: inset(60% 0 10% 0); transform: translate(3px,0); }
+      50%      { clip-path: inset(80% 0 5% 0); transform: translate(-3px,0); }
+    }
+    .glitch {
+      position: relative;
+      display: inline-block;
+    }
+    .glitch::before, .glitch::after {
+      content: attr(data-text);
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%;
+    }
+    .glitch::before {
+      color: var(--red);
+      animation: glitch1 2.5s infinite steps(1);
+    }
+    .glitch::after {
+      color: var(--cyan);
+      animation: glitch2 2.5s infinite steps(1);
+    }
+
+    /* ── HELP TABLE ── */
+    .cmd-table {
+      display: grid;
+      grid-template-columns: 140px 1fr;
+      gap: 2px 16px;
+      font-size: 13px;
+    }
+    .cmd-table .k { color: var(--cyan); }
+    .cmd-table .v { color: var(--text-dim); }
+
+    /* ── MOBILE ── */
+    @media (max-width: 600px) {
+      #output { padding: 12px 14px 8px; }
+      #input-area { padding: 10px 14px 12px; }
+      .prompt-badge .path { display: none; }
+      .ascii { font-size: 8px; }
+      .titlebar-title { font-size: 11px; letter-spacing: 1px; }
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="matrix"></canvas>
+<div id="crt-overlay"></div>
+<div id="vignette"></div>
+
+<div id="terminal">
+  <div id="titlebar">
+    <div class="titlebar-left">
+      <div class="dot dot-r"></div>
+      <div class="dot dot-y"></div>
+      <div class="dot dot-g"></div>
+      <span class="titlebar-title">josou.exe — terminal v2.1.7</span>
+    </div>
+    <div class="titlebar-right">
+      UPTIME: <span id="uptime">00:00:00</span>
+    </div>
+  </div>
+
+  <div id="output"></div>
+
+  <div id="input-area">
+    <div class="prompt-badge">
+      <span class="user">visitor</span>
+      <span class="at">@</span>
+      <span class="host">josou</span>
+      <span class="at">:</span>
+      <span class="path">~/home</span>
+      <span class="sym">$</span>
+    </div>
+    <input id="input" placeholder="type 'help' to begin..." autofocus autocomplete="off" spellcheck="false" />
+  </div>
+</div>
+
+<script>
+// ── MATRIX ──────────────────────────────────────────────────
+const canvas = document.getElementById('matrix');
+const ctx = canvas.getContext('2d');
+function resizeMatrix() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+resizeMatrix();
+window.addEventListener('resize', resizeMatrix);
+
+const chars = "ｦｧｨｩｪｫｬｭｮｯｰｱｲｳｴｵｶｷｸｹｺ0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ@#$%^&*<>[]{}";
+let drops = [];
+function initDrops() {
+  const cols = Math.floor(canvas.width / 16);
+  drops = Array.from({length: cols}, () => Math.random() * -50);
+}
+initDrops();
+window.addEventListener('resize', initDrops);
+
+setInterval(() => {
+  ctx.fillStyle = "rgba(0,0,0,0.05)";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.font = "14px 'Fira Code', monospace";
+  drops.forEach((y, x) => {
+    const ch = chars[Math.floor(Math.random() * chars.length)];
+    const alpha = Math.random() > 0.9 ? 1 : 0.4;
+    ctx.fillStyle = `rgba(0,255,159,${alpha})`;
+    ctx.fillText(ch, x * 16, y * 16);
+    if (y * 16 > canvas.height && Math.random() > 0.975) drops[x] = 0;
+    else drops[x] = y + 1;
+  });
+}, 45);
+
+// ── UPTIME ──────────────────────────────────────────────────
+const startTime = Date.now();
+setInterval(() => {
+  const elapsed = Math.floor((Date.now() - startTime) / 1000);
+  const h = String(Math.floor(elapsed / 3600)).padStart(2,'0');
+  const m = String(Math.floor((elapsed % 3600) / 60)).padStart(2,'0');
+  const s = String(elapsed % 60).padStart(2,'0');
+  document.getElementById('uptime').textContent = `${h}:${m}:${s}`;
+}, 1000);
+
+// ── TERMINAL ENGINE ─────────────────────────────────────────
+const output = document.getElementById('output');
+const input  = document.getElementById('input');
+
+let history = [];
+let histIdx = -1;
+let booted = false;
+
+function print(text, cls = 'output', delay = 0) {
+  return new Promise(resolve => {
+    setTimeout(() => {
+      const div = document.createElement('div');
+      div.className = `line ${cls}`;
+      div.innerHTML = text;
+      output.appendChild(div);
+      output.scrollTop = output.scrollHeight;
+      resolve();
+    }, delay);
+  });
+}
+
+function blank(delay = 0) {
+  return print('', 'blank', delay);
+}
+
+async function printLines(lines, baseDelay = 0, step = 60) {
+  for (let i = 0; i < lines.length; i++) {
+    await print(lines[i][0], lines[i][1] || 'output', baseDelay + i * step);
+  }
+}
+
+function makeProgress(label, duration = 1200) {
+  return new Promise(resolve => {
+    const div = document.createElement('div');
+    div.className = 'line output progress-wrap';
+    div.innerHTML = `<span>${label}</span><span class="progress-bar"><span class="progress-fill" style="width:0%"></span></span><span class="pct">0%</span>`;
+    output.appendChild(div);
+    output.scrollTop = output.scrollHeight;
+    const fill = div.querySelector('.progress-fill');
+    const pct  = div.querySelector('.pct');
+    let w = 0;
+    const iv = setInterval(() => {
+      w = Math.min(100, w + Math.random() * 18 + 4);
+      fill.style.width = w + '%';
+      pct.textContent = Math.floor(w) + '%';
+      if (w >= 100) { clearInterval(iv); resolve(); }
+    }, duration / 20);
+  });
+}
+
+// ── BOOT SEQUENCE ───────────────────────────────────────────
+async function boot() {
+  const ascii = [
+    `     _                             `,
+    `    (_)___  ___  ___  _   _        `,
+    `    | / _ \\/ __|/ _ \\| | | |       `,
+    `    | | (_) \\__ \\ (_) | |_| |       `,
+    `   _/ |\\___/|___/\\___/ \\__,_|       `,
+    `  |__/                  .exe        `,
+  ].join('\n');
+
+  await print(`<span class="ascii">${ascii}</span>`, 'output', 0);
+  await blank(300);
+
+  const bootLines = [
+    [`<span class="hi-y">[ BIOS ]</span> Initializing josou kernel v2.1.7...`, 'output', 320],
+    [`<span class="hi-g">[ OK ]</span> Memory: <span class="hi-c">∞ GB</span> detected`, 'output', 500],
+    [`<span class="hi-g">[ OK ]</span> Filesystem: <span class="hi-c">JSOOFS</span> mounted`, 'output', 680],
+    [`<span class="hi-g">[ OK ]</span> Loading personality modules...`, 'output', 860],
+  ];
+  for (const [text, cls, d] of bootLines) await print(text, cls, d);
+
+  await makeProgress('Compiling vibes', 1400);
+  await makeProgress('Encrypting secrets', 1000);
+  await makeProgress('Booting aesthetic engine', 800);
+
+  await blank(2400);
+  await print(`<span class="hi-g">✔</span> Boot complete. Welcome to <span class="hi-g glitch" data-text="josou.exe">josou.exe</span>`, 'output', 2450);
+  await blank(2550);
+  await print(`Type <span class="hi-c">help</span> to see available commands.`, 'info', 2650);
+  await blank(2700);
+  booted = true;
+}
+
+// ── COMMANDS ────────────────────────────────────────────────
+const COMMANDS = {
+
+  help: async () => {
+    await blank();
+    await print(`<span class="hi-g">╔═══════════════════════════════════════╗</span>`, 'output');
+    await print(`<span class="hi-g">║</span>        <span class="hi-c">JOSOU.EXE — COMMAND LIST</span>        <span class="hi-g">║</span>`, 'output');
+    await print(`<span class="hi-g">╚═══════════════════════════════════════╝</span>`, 'output');
+    await blank();
+    const cmds = [
+      ['about',    'Who is josou?'],
+      ['skills',   'Tech stack & abilities'],
+      ['projects', 'Things I\'ve built'],
+      ['contact',  'How to reach me'],
+      ['social',   'Links & handles'],
+      ['music',    'What I\'m listening to'],
+      ['clear',    'Clear the terminal'],
+      ['matrix',   'Toggle matrix intensity'],
+      ['hack',     '...you sure?'],
+      ['sudo rm -rf /', 'DO NOT.'],
+    ];
+    const tableDiv = document.createElement('div');
+    tableDiv.className = 'line output cmd-table';
+    cmds.forEach(([k,v]) => {
+      tableDiv.innerHTML += `<span class="k">${k}</span><span class="v">→ ${v}</span>`;
+    });
+    output.appendChild(tableDiv);
+    await blank();
+  },
+
+  about: async () => {
+    await blank();
+    await print(`<span class="hi-g">┌─────────────────────────────────────┐</span>`);
+    await print(`<span class="hi-g">│</span>  <span class="hi-c">IDENTITY FILE</span> :: josou.txt           <span class="hi-g">│</span>`);
+    await print(`<span class="hi-g">└─────────────────────────────────────┘</span>`);
+    await blank();
+    const lines = [
+      [`NAME   <span class="hi-g">::</span> <span class="hi-c">Ali Mansur Ertsak</span>  <span class="hi-p">// josou</span>`],
+      [`FROM   <span class="hi-g">::</span> <span class="hi-y">Türkiye 🇹🇷</span>`],
+      [`ROLE   <span class="hi-g">::</span> developer / creator / chaos agent`],
+      [`OS     <span class="hi-g">::</span> <span class="hi-y">arch linux</span> btw`],
+      [`EDITOR <span class="hi-g">::</span> <span class="hi-p">neovim</span> (yes, I use vim btw)`],
+      [`LANG   <span class="hi-g">::</span> <span class="hi-c">TR</span> / <span class="hi-c">EN</span> / <span class="hi-g">01001010 01010011</span>`],
+      [`VIBE   <span class="hi-g">::</span> kod yaz, müzik dinle, tekrar`],
+      [`STATUS <span class="hi-g">::</span> <span class="hi-g">●</span> online — probably debugging something`],
+      [`MOOD   <span class="hi-g">::</span> <span class="hi-y">∞ coffees in, no sleep, all good</span>`],
+    ];
+    for (const [l] of lines) await print(l, 'output', 0);
+    await blank();
+    await print(`<span class="hi-p">// Var olmaması gereken şeyler inşa ediyorum.</span>`, 'accent');
+    await print(`<span class="hi-p">// Building things that shouldn't exist since forever.</span>`, 'accent');
+    await blank();
+  },
+
+  skills: async () => {
+    await blank();
+    await print(`<span class="hi-c">── SKILL TREE ──────────────────────────</span>`);
+    await blank();
+    const cats = [
+      ['FRONTEND',  ['HTML/CSS', 'JavaScript', 'React', 'Tailwind', 'Animation/GSAP']],
+      ['BACKEND',   ['Node.js', 'Python', 'REST APIs', 'WebSockets']],
+      ['TOOLING',   ['Git', 'Linux/Bash', 'Docker', 'Vim/Neovim']],
+      ['CREATIVE',  ['UI/UX Design', 'Terminal aesthetics', 'Overthinking']],
+    ];
+    for (const [cat, skills] of cats) {
+      await print(`<span class="hi-y">${cat}</span>`, 'output');
+      for (const s of skills) {
+        const bars = Math.floor(Math.random() * 3) + 7;
+        const empty = 10 - bars;
+        const bar = `<span class="hi-g">${'█'.repeat(bars)}</span><span style="color:var(--text-dim)">${'░'.repeat(empty)}</span>`;
+        await print(`  <span class="hi-c">▸</span> ${s.padEnd(22)} ${bar}`, 'output');
+      }
+      await blank();
+    }
+  },
+
+  projects: async () => {
+    await blank();
+    await print(`<span class="hi-c">── PROJECT LOG ─────────────────────────</span>`);
+    await blank();
+    const projects = [
+      {
+        name: 'josou.exe',
+        desc: 'This very terminal. Because a portfolio page is boring.',
+        tags: ['HTML', 'CSS', 'JS', 'vibes'],
+        status: 'LIVE',
+        statusColor: 'hi-g'
+      },
+      {
+        name: 'project_null',
+        desc: 'A thing that does things. Details classified.',
+        tags: ['???'],
+        status: 'WIP',
+        statusColor: 'hi-y'
+      },
+      {
+        name: 'void.io',
+        desc: 'Real-time collaborative chaos engine.',
+        tags: ['Node.js', 'WebSockets', 'React'],
+        status: 'PAUSED',
+        statusColor: 'hi-r'
+      },
+    ];
+    for (const p of projects) {
+      await print(`<span class="hi-g">▸</span> <span class="hi-c">${p.name}</span>  <span class="${p.statusColor}">[${p.status}]</span>`);
+      await print(`  ${p.desc}`, 'info');
+      await print(`  tags: <span class="hi-p">${p.tags.join(', ')}</span>`);
+      await blank();
+    }
+  },
+
+  contact: async () => {
+    await blank();
+    await print(`<span class="hi-c">── CONTACT PROTOCOLS ───────────────────</span>`);
+    await blank();
+    await print(`<span class="hi-g">EMAIL</span>   :: <span class="hi-c">josou@example.com</span>`);
+    await print(`<span class="hi-g">SIGNAL</span>  :: carrier pigeon preferred`);
+    await print(`<span class="hi-g">PGP</span>     :: <span class="hi-p">0xDEADBEEF (vintage)</span>`);
+    await blank();
+    await print(`<span class="hi-y">NOTE</span> :: Response time ≈ when I feel like it`, 'warn');
+    await blank();
+  },
+
+  social: async () => {
+    await blank();
+    await print(`<span class="hi-c">── SOCIAL ENDPOINTS ────────────────────</span>`);
+    await blank();
+    const links = [
+      ['GITHUB',    'https://github.com/josouwayne',             'hi-g'],
+      ['INSTAGRAM', '@alimansurertsak',                          'hi-p'],
+      ['LINKEDIN',  'linkedin.com/in/aliertsak',                 'hi-c'],
+      ['TWITTER',   'twitter.com/josou',                         'hi-y'],
+    ];
+    for (const [platform, handle, color] of links) {
+      await print(`<span class="${color}">⬡</span> <span class="hi-y">${platform.padEnd(10)}</span> <span class="${color}">${handle}</span>`);
+    }
+    await blank();
+    await print(`<span class="hi-p">// dm's open. don't be weird about it.</span>`, 'accent');
+    await blank();
+  },
+
+  music: async () => {
+    await blank();
+    await print(`<span class="hi-p">♪ NOW PLAYING ──────────────────────────</span>`);
+    await blank();
+    const tracks = [
+      { title: 'Nerdesin Def',       artist: 'Defkhan',                  mood: 'melankoli' },
+      { title: '9. Senfoni',         artist: 'Şam',                      mood: 'derin' },
+      { title: 'Deli Dahi',          artist: 'Beta',                     mood: 'kaotik' },
+      { title: 'Apocalypse',         artist: 'Cigarettes After Sex',     mood: 'hüzün' },
+      { title: 'Eversince',          artist: 'Bladee',                   mood: 'ethereal' },
+      { title: 'Ginseng Strip 2002', artist: 'Yung Lean',                mood: 'cloudy' },
+      { title: 'Crimewave',          artist: 'Crystal Castles',          mood: 'dark' },
+      { title: 'peace & love :)',    artist: 'Black Dresses',            mood: 'chaotic good' },
+      { title: 'WLFGRL',             artist: 'Machine Girl',             mood: 'hyperspeed' },
+    ];
+    const pick = tracks[Math.floor(Math.random() * tracks.length)];
+    await print(`<span class="hi-c">artist</span> :: <span class="hi-g">${pick.artist}</span>`);
+    await print(`<span class="hi-c">track</span>  :: <span class="hi-p">${pick.title}</span>`);
+    await print(`<span class="hi-c">mood</span>   :: <span class="hi-y">${pick.mood}</span>`);
+    await print(`<span class="hi-c">status</span> :: <span class="hi-p">⟳ looping forever</span>`);
+    await blank();
+    const pos = Math.floor(Math.random() * 70) + 10;
+    const filled = Math.floor(pos / 5);
+    const empty = 20 - filled;
+    const bar = '─'.repeat(filled) + '<span style="color:var(--green);text-shadow:0 0 8px var(--green-glow)">●</span>' + '<span style="color:var(--text-dim)">' + '─'.repeat(empty) + '</span>';
+    await print(`  <span class="hi-g">${bar}</span>  <span class="hi-y">${pos}%</span>`);
+    await blank();
+    await print(`<span class="hi-p">// type 'music' again for next track</span>`, 'accent');
+    await blank();
+  },
+
+  hack: async () => {
+    await blank();
+    await print(`<span class="hi-r">!! WARNING: Initiating hack sequence !!</span>`, 'error');
+    await blank();
+    await makeProgress('Bypassing firewall', 1800);
+    await makeProgress('Injecting payload', 1200);
+    await makeProgress('Downloading internet', 2000);
+    await blank(100);
+    await print(`<span class="hi-g">✔</span> Done. You are now <span class="hi-r">elite</span>.`, 'output', 200);
+    await blank(300);
+    await print(`<span class="hi-p">// jk lol</span>`, 'accent', 400);
+    await blank(500);
+  },
+
+  clear: async () => {
+    output.innerHTML = '';
+    await print(`<span class="hi-g">// Screen cleared. The void stares back.</span>`, 'info');
+    await blank();
+  },
+
+  matrix: (() => {
+    let matrixIntensity = 0.18;
+    return async () => {
+      matrixIntensity = matrixIntensity === 0.18 ? 0.5 : 0.18;
+      canvas.style.opacity = matrixIntensity;
+      await blank();
+      await print(`<span class="hi-g">// Matrix intensity: <span class="hi-c">${matrixIntensity === 0.5 ? 'MAXIMUM' : 'NORMAL'}</span></span>`, 'info');
+      await blank();
+    };
+  })(),
+
+  'sudo rm -rf /': async () => {
+    await blank();
+    await print(`<span class="hi-r">sudo: you're not in the sudoers file.</span>`, 'error');
+    await print(`<span class="hi-r">This incident will be reported.</span>`, 'error');
+    await blank();
+    await print(`<span class="hi-p">// who gave you root access anyway</span>`, 'accent');
+    await blank();
+  },
+};
+
+// ── EXECUTE ─────────────────────────────────────────────────
+async function execute(cmd) {
+  const trimmed = cmd.trim().toLowerCase();
+  if (!trimmed) return;
+
+  await print(`${cmd}`, 'cmd');
+
+  if (COMMANDS[trimmed]) {
+    await COMMANDS[trimmed]();
+  } else {
+    await blank();
+    await print(`<span class="hi-r">command not found:</span> ${cmd}`, 'error');
+    await print(`Type <span class="hi-c">help</span> for a list of commands.`, 'info');
+    await blank();
+  }
+}
+
+// ── INPUT HANDLING ──────────────────────────────────────────
+input.addEventListener('keydown', async (e) => {
+  if (e.key === 'Enter') {
+    const val = input.value;
+    input.value = '';
+    if (val.trim()) {
+      history.unshift(val);
+      histIdx = -1;
+    }
+    if (booted) await execute(val);
+  }
+  if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (histIdx < history.length - 1) histIdx++;
+    input.value = history[histIdx] || '';
+  }
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    if (histIdx > 0) histIdx--;
+    else { histIdx = -1; input.value = ''; return; }
+    input.value = history[histIdx] || '';
+  }
+  if (e.key === 'l' && e.ctrlKey) {
+    e.preventDefault();
+    await COMMANDS.clear();
+  }
+  // Tab complete
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const partial = input.value.toLowerCase();
+    const match = Object.keys(COMMANDS).find(k => k.startsWith(partial) && k !== partial);
+    if (match) input.value = match;
+  }
+});
+
+// Click anywhere to focus input
+document.addEventListener('click', () => input.focus());
+
+// ── START ────────────────────────────────────────────────────
+boot();
+</script>
+</body>
+</html>
